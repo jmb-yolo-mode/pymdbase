@@ -1,0 +1,1 @@
+The idea is to implement the MDBase specification (https://github.com/callumalpass/mdbase-spec) but use Python instead of Rust or TypeScript. I want to reimplement MDBase-CLI in Python (https://github.com/callumalpass/mdbase-cli).
