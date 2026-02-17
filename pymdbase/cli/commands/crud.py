@@ -326,19 +326,76 @@ def rename_command(
             console.print("[red]Error:[/red] No collection found.")
             raise typer.Exit(3)
 
-        # For now, just rename (reference updates will be in Phase 3)
+        # Load all documents before rename to find references
+        documents = list(collection.load_all())
+
+        # Find old document path for reference updates
+        from pymdbase.links import LinkResolver
+        from pymdbase.links.references import find_references_to_document
+        from pymdbase.io import read_document, write_document
+
+        resolver = LinkResolver(documents, collection.root)
+
+        # Resolve old path
+        resolved_old = collection.root / old_path
+        rel_old = resolved_old.relative_to(collection.root)
+
+        # Find references before rename
+        references = []
+        if not no_refs:
+            references = find_references_to_document(rel_old, documents, resolver)
+
+        # Do the rename
         doc = collection.rename(old_path, new_path)
+
+        # Update references if any
+        updated_refs = []
+        if references and not no_refs:
+            from pymdbase.links.references import (
+                generate_new_link_target,
+                update_link_in_body,
+            )
+
+            resolved_new = collection.root / new_path
+            rel_new = resolved_new.relative_to(collection.root)
+
+            # Group references by source
+            by_source: dict = {}
+            for source_doc, link in references:
+                if source_doc.path not in by_source:
+                    by_source[source_doc.path] = []
+                by_source[source_doc.path].append((source_doc, link))
+
+            for source_path, links in by_source.items():
+                frontmatter, body = read_document(collection.root / source_path)
+                update_count = 0
+
+                for source_doc, link in links:
+                    new_target = generate_new_link_target(link, source_doc, rel_old, rel_new)
+                    if new_target:
+                        new_body = update_link_in_body(body, link, new_target)
+                        if new_body != body:
+                            body = new_body
+                            update_count += 1
+
+                if update_count > 0:
+                    write_document(collection.root / source_path, frontmatter, body)
+                    updated_refs.append((source_path, update_count))
 
         if format == "json":
             import json
-            console.print(json.dumps({
+            result = {
                 "renamed": str(old_path),
                 "to": str(new_path),
-            }))
+                "references_updated": len(updated_refs),
+            }
+            console.print(json.dumps(result, indent=2))
         else:
             console.print(f"[green]Renamed:[/green] {old_path} -> {new_path}")
-            if not no_refs:
-                console.print("[dim]Note: Reference updates not yet implemented[/dim]")
+            if updated_refs:
+                console.print(f"[blue]Updated references in {len(updated_refs)} document(s):[/blue]")
+                for path, count in updated_refs:
+                    console.print(f"  {path}: {count} link(s)")
 
     except MDBaseError as e:
         console.print(f"[red]Error ({e.code}):[/red] {e.message}")

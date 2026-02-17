@@ -404,47 +404,34 @@ class Collection:
         Execute query and return matching documents.
 
         Args:
-            expression: Filter expression
+            expression: Filter expression (e.g., "status = published AND priority > 3")
             types: Filter by type names
             folder: Restrict to folder
-            order_by: Sort specifications
+            order_by: Sort specifications (e.g., ["-created", "title"])
             limit: Limit results
             offset: Skip results
 
         Returns:
             List of matching documents
         """
+        from pymdbase.query.executor import QueryExecutor, QueryOptions
+
         # Load all documents
         documents = list(self.load_all())
 
-        # Filter by type
-        if types:
-            documents = [d for d in documents if d.type in types]
+        # Use query executor for expression-based filtering
+        executor = QueryExecutor()
+        options = QueryOptions(
+            where=expression,
+            types=types,
+            folder=folder,
+            order_by=order_by,
+            limit=limit,
+            offset=offset,
+        )
 
-        # Filter by folder
-        if folder:
-            folder_path = Path(folder)
-            documents = [
-                d for d in documents
-                if str(d.path).startswith(str(folder_path))
-            ]
-
-        # Apply expression filter (if query engine available)
-        if expression:
-            # Will be implemented in Phase 2
-            pass
-
-        # Sort
-        if order_by:
-            documents = self._sort_documents(documents, order_by)
-
-        # Paginate
-        if offset:
-            documents = documents[offset:]
-        if limit:
-            documents = documents[:limit]
-
-        return documents
+        result = executor.execute(documents, options)
+        return result.documents
 
     def _sort_documents(
         self,

@@ -43,7 +43,7 @@ def main(
 
 
 # Import and register command groups
-from pymdbase.cli.commands import init, validate, crud, types, query
+from pymdbase.cli.commands import init, validate, crud, types, query, graph
 
 app.command(name="init")(init.init_command)
 app.command(name="validate")(validate.validate_command)
@@ -56,6 +56,8 @@ app.command(name="query")(query.query_command)
 
 # Types command group
 app.add_typer(types.types_app, name="types")
+
+# Graph command group is registered in graph.py via app.add_typer
 
 
 def run() -> None:
