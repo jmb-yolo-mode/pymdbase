@@ -1,8 +1,5 @@
 """
 Query command - Query documents using expressions.
-
-Note: Full expression parsing will be implemented in Phase 2.
-For now, supports basic filtering by type and folder.
 """
 
 from pathlib import Path
@@ -13,8 +10,8 @@ from rich.console import Console
 from rich.table import Table
 
 from pymdbase.core.collection import Collection
-from pymdbase.core.errors import MDBaseError
-from pymdbase.cli.output import OutputFormatter, format_output
+from pymdbase.core.errors import MDBaseError, InvalidExpressionError
+from pymdbase.cli.output import OutputFormatter
 
 console = Console()
 formatter = OutputFormatter()
@@ -23,7 +20,7 @@ formatter = OutputFormatter()
 def query_command(
     expression: Optional[str] = typer.Argument(
         None,
-        help="Filter expression (e.g., 'status = published')",
+        help="Filter expression (e.g., 'status = published AND priority > 3')",
     ),
     types: Optional[str] = typer.Option(
         None,
@@ -74,7 +71,7 @@ def query_command(
     """
     Query documents using expressions.
 
-    Expression syntax (Phase 2):
+    Expression syntax:
       field = value              # Equality
       field != value             # Inequality
       field > value              # Greater than
@@ -87,6 +84,13 @@ def query_command(
       field NOT IN [val1, val2]  # Not in list
       expr1 AND expr2            # Logical AND
       expr1 OR expr2             # Logical OR
+      NOT expr                   # Logical NOT
+
+    Examples:
+      pymdbase query 'status = "published"'
+      pymdbase query 'priority > 3 AND status != "draft"'
+      pymdbase query 'tags IN ["python", "cli"]'
+      pymdbase query 'title ~ ".*test.*"' --types note
     """
     try:
         collection = Collection.find()
@@ -190,9 +194,20 @@ def query_command(
             for row in results:
                 console.print(json.dumps(row, default=str))
 
+    except InvalidExpressionError as e:
+        console.print(f"[red]Error: Invalid expression[/red]")
+        console.print(f"  {e.message}")
+        if e.context.get("expression"):
+            console.print(f"  Expression: {e.context['expression']}")
+        raise typer.Exit(1)
     except MDBaseError as e:
         console.print(f"[red]Error ({e.code}):[/red] {e.message}")
         raise typer.Exit(e.exit_code)
     except Exception as e:
         console.print(f"[red]Error:[/red] {e}")
         raise typer.Exit(1)
+
+
+# Register with app
+from pymdbase.cli.app import app
+app.command(name="query")(query_command)
